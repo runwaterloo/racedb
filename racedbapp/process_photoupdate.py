@@ -290,7 +290,9 @@ def do_tags(photos, event):
     tags = []
     alltags2add = []
     for p in photos:
-        pictags = p["tags"].split()
+        # photosets.getPhotos omits the tags key on photos with no tags
+        # (photos.search always includes it), so default to empty.
+        pictags = p.get("tags", "").split()
         ntags = [x for x in pictags if x.isdigit()]
         mtags = [x for x in pictags if ismtag(x)]
         tags += ntags
