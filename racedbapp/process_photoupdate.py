@@ -206,6 +206,55 @@ def update_event_tags(events):
 
 
 def get_event_photos(event):
+    """Return the photos for an event.
+
+    Preferred source is the event's Flickr photoset (event.flickrsetid):
+    photosets.getPhotos returns a deterministic, complete list, unlike
+    flickr.photos.search, whose results can shift between identical calls
+    (issue: hourly photoupdate cache bumps from tag sets that differ only
+    by a couple of tags, non-monotonically, with no real tagging activity).
+
+    Falls back to tag search when the event has no photoset id, or when
+    the photoset call fails.
+    """
+    if event.flickrsetid is not None:
+        try:
+            return _get_event_photos_from_photoset(event)
+        except Exception:
+            logger.warning(
+                "Photoset fetch failed for {} ({}), falling back to search".format(
+                    event, event.id
+                ),
+                exc_info=True,
+            )
+    return _get_event_photos_from_search(event)
+
+
+def _get_event_photos_from_photoset(event):
+    """Fetch photos via flickr.photosets.getPhotos (deterministic)."""
+    photos = []
+    photoset_page1 = flickr.photosets.getPhotos(
+        photoset_id=event.flickrsetid,
+        per_page=photos_per_page,
+        extras="tags",
+    )
+    numpages = int(photoset_page1["photoset"]["pages"])
+    photos += photoset_page1["photoset"]["photo"]
+    page = 1
+    while page < numpages:
+        page += 1
+        photos_pageX = flickr.photosets.getPhotos(
+            photoset_id=event.flickrsetid,
+            per_page=photos_per_page,
+            page=page,
+            extras="tags",
+        )
+        photos += photos_pageX["photoset"]["photo"]
+    return photos
+
+
+def _get_event_photos_from_search(event):
+    """Fetch photos via tag search (legacy path, kept as fallback)."""
     photos = []
     search_tag = "{}{}{}".format(event.date.year, event.race.slug, event.distance.slug)
     if event.sequel:
